@@ -35,6 +35,10 @@ carina
 
 More detail: `02-backends/core.carinaai.uk/README.md` and `docs/`.
 
+## Secret scan
+
+`scripts/scan-secrets.sh path/to/file` checks the files you name for tokens and credential URLs. With no arguments, a clean index exits 1 and prints nothing. npm publish tokens and that empty-index behaviour are documented in `docs/secret-scanning.md`. CI does not run this script.
+
 ## Contributing
 
 See `02-backends/core.carinaai.uk/CONTRIBUTING.md` and `02-backends/core.carinaai.uk/SECURITY.md`.

@@ -18,7 +18,7 @@ Carina is a TypeScript/Node monorepo.
 - `03-frontends/client-apps/`: web and mobile clients
 - `03-frontends/marketing/`: docs and hub
 - `03-frontends/integrations/` and `03-frontends/sdks/`: integrations and SDKs
-- `scripts/`: deploy helpers
+- `scripts/`: deploy helpers and `scripts/scan-secrets.sh` (see `docs/secret-scanning.md`)
 - `docs/`: platform docs
 
 Do not create nested platform copies under `carina/verlox/`.
@@ -33,7 +33,7 @@ From the package directory:
 
 ## Security
 
-Never commit real API keys, tokens, or production `.env` values. Rotate anything that was ever pasted into chat or logs. Report vulnerabilities per `02-backends/core.carinaai.uk/SECURITY.md`.
+Never commit real API keys, tokens, or production `.env` values. Rotate anything that was ever pasted into chat or logs. Before committing, run `scripts/scan-secrets.sh` on the files you changed (`docs/secret-scanning.md`). Report vulnerabilities per `02-backends/core.carinaai.uk/SECURITY.md`.
 
 ## Terminology
 
