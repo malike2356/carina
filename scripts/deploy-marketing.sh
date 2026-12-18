@@ -2,9 +2,7 @@
 # deploy-marketing.sh - Deploy static marketing sites to Contabo VPS
 # Run from the carina repo root: bash scripts/deploy-marketing.sh [carina|scout|hireaiva|all]
 #
-# carinaai.uk production uses Docker nginx + core.carinaai.uk/public_website/.
-# This script recreates nginx after the docker rsync (reload-marketing-nginx.sh).
-# See core.carinaai.uk/docker/DEPLOY.md if https://carinaai.uk/ returns 403.
+# carinaai.uk content is deployed into the dedicated Verlox Edge web root.
 
 set -euo pipefail
 
@@ -17,7 +15,7 @@ MARKETING_ROOT="${WORKSPACE_ROOT}/shared/marketing-sites"
 CARINA_MARKETING_LOCAL="${CARINA_MARKETING_DIR:-${MARKETING_ROOT}/carinaai.uk}"
 SCOUT_MARKETING_LOCAL="${SCOUT_MARKETING_DIR:-${MARKETING_ROOT}/labyrinthscout.com}"
 HIREAIVA_MARKETING_LOCAL="${HIREAIVA_MARKETING_DIR:-${REPO_ROOT}/03-frontends/marketing/hireaiva}"
-APPS_ROOT="${DEPLOY_APPS_ROOT:-/home/malike/apps/core.carinaai.uk}"
+APPS_ROOT="${DEPLOY_APPS_ROOT:-/home/malike/apps/verlox-edge}"
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -97,7 +95,7 @@ deploy_site() {
     "${local_dir}/" "${SSH_TARGET}:${remote_dir}/"
   log "${label} deployed to ${remote_dir}"
 
-  if [[ "${label}" == "carinaai.uk-docker" ]]; then
+  if [[ "${label}" == "carinaai.uk" ]]; then
     # Preserve install helper removed by --delete when absent from marketing tree
     if [[ -f "${REPO_ROOT}/02-backends/core.carinaai.uk/install.sh" ]]; then
       ssh -o IdentitiesOnly=yes -i "${SSH_KEY}" "${SSH_TARGET}" "mkdir -p '${remote_dir}/install'"
@@ -105,7 +103,6 @@ deploy_site() {
         "${REPO_ROOT}/02-backends/core.carinaai.uk/install.sh" \
         "${SSH_TARGET}:${remote_dir}/install/install.sh"
     fi
-    ssh -o IdentitiesOnly=yes -i "${SSH_KEY}" "${SSH_TARGET}" "rm -f '${remote_dir}/.nginx-reloaded-at'"
   fi
 
   if [[ -f "${local_dir}/nginx.clean-urls.conf" ]]; then
@@ -114,28 +111,28 @@ deploy_site() {
   fi
 }
 
-reload_carina_marketing_nginx() {
-  log "Recreating Docker nginx (refresh public_website bind mount; avoids carinaai.uk 403)..."
+reload_shared_edge() {
+  log "Validating and reloading Verlox Edge..."
   ssh -o IdentitiesOnly=yes -i "${SSH_KEY}" "${SSH_TARGET}" \
-    "cd '${APPS_ROOT}' && bash docker/scripts/reload-marketing-nginx.sh"
+    "docker exec verlox-edge-nginx nginx -t && docker exec verlox-edge-nginx nginx -s reload"
 }
 
-check_remote_carina_marketing() {
-  log "Running remote carinaai.uk bind-mount healthcheck..."
+check_remote_marketing() {
+  log "Checking the deployed marketing files and public route..."
   ssh -o IdentitiesOnly=yes -i "${SSH_KEY}" "${SSH_TARGET}" \
-    "cd '${APPS_ROOT}' && bash docker/scripts/check-carina-marketing.sh"
+    "test -s '${APPS_ROOT}/www/marketing/index.html' && docker exec verlox-edge-nginx test -s /var/www/public_website/index.html && curl -fsS -o /dev/null https://carinaai.uk/"
 }
 
-verify_carina_marketing_site() {
+verify_marketing_site() {
   local code
   code="$(curl -fsS -o /dev/null -w '%{http_code}' https://carinaai.uk/ || true)"
   if [[ "${code}" != "200" ]]; then
-    log "carinaai.uk returned ${code:-no-response}; retrying nginx refresh once..."
-    reload_carina_marketing_nginx
-    check_remote_carina_marketing
+    log "carinaai.uk returned ${code:-no-response}; retrying the Verlox Edge reload once..."
+    reload_shared_edge
+    check_remote_marketing
     code="$(curl -fsS -o /dev/null -w '%{http_code}' https://carinaai.uk/ || true)"
     if [[ "${code}" != "200" ]]; then
-      die "carinaai.uk still not healthy after deploy. Check Docker nginx and public_website mount."
+      die "carinaai.uk still not healthy after deploy. Check Verlox Edge and its marketing mount."
     fi
   fi
 
@@ -154,10 +151,10 @@ main() {
       else
         log "Skipping docs rebuild (set CARINA_MARKETING_BUILD_DOCS=1 to include)"
       fi
-      deploy_site "carinaai.uk-docker" "${CARINA_MARKETING_LOCAL}" "${APPS_ROOT}/public_website"
-      reload_carina_marketing_nginx
-      check_remote_carina_marketing
-      verify_carina_marketing_site
+      deploy_site "carinaai.uk" "${CARINA_MARKETING_LOCAL}" "${APPS_ROOT}/www/marketing"
+      reload_shared_edge
+      check_remote_marketing
+      verify_marketing_site
       ;;
     scout)
       build_scout_docs
@@ -171,10 +168,10 @@ main() {
         build_carina_docs
       fi
       build_scout_docs
-      deploy_site "carinaai.uk-docker" "${CARINA_MARKETING_LOCAL}" "${APPS_ROOT}/public_website"
-      reload_carina_marketing_nginx
-      check_remote_carina_marketing
-      verify_carina_marketing_site
+      deploy_site "carinaai.uk" "${CARINA_MARKETING_LOCAL}" "${APPS_ROOT}/www/marketing"
+      reload_shared_edge
+      check_remote_marketing
+      verify_marketing_site
       deploy_site "labyrinthscout.com" "${SCOUT_MARKETING_LOCAL}" "/www/wwwroot/labyrinthscout.com"
       deploy_site "hireaiva.co.uk" "${HIREAIVA_MARKETING_LOCAL}" "/www/wwwroot/hireaiva.co.uk"
       ;;

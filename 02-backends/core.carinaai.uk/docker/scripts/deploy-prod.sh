@@ -1,21 +1,17 @@
 #!/usr/bin/env bash
-# One-command production deploy: bootstrap TLS (if needed) and start the full stack.
+# Deploy the Carina application services. Public ingress and TLS are managed
+# by the separate Verlox Edge deployment.
 #
 # Usage (from core.carinaai.uk/):
 #   bash docker/scripts/deploy-prod.sh
 #
 # Environment:
-#   CARINA_SSL_DIR   Host path for Let's Encrypt files (default: /etc/carina/ssl)
-#   CERTBOT_EMAIL    ACME registration email
 #   COMPOSE_FILE     Compose file (default: docker-compose.prod.yml)
 
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
-SSL_DIR="${CARINA_SSL_DIR:-/etc/carina/ssl}"
-CERT_PATH="${SSL_DIR}/live/carinaai.uk/fullchain.pem"
-
 cd "${ROOT_DIR}"
 
 for required in docker/scripts/deploy-lib.sh docker/scripts/deploy-atomic.sh; do
@@ -86,16 +82,7 @@ fi
 echo "[1/4] Starting database services..."
 docker compose -f "${COMPOSE_FILE}" up -d postgres redis pgbouncer
 
-echo "[2/4] Ensuring TLS certificates..."
-if [[ ! -f "${CERT_PATH}" ]]; then
-  export NGINX_CONF="./docker/nginx/carina-prod-bootstrap.conf"
-  docker compose -f "${COMPOSE_FILE}" up -d carina-web carina-hub nginx certbot
-  bash docker/scripts/init-certs.sh
-  unset NGINX_CONF
-  docker compose -f "${COMPOSE_FILE}" up -d --force-recreate nginx
-else
-  echo "  Using existing certificate at ${CERT_PATH}"
-fi
+echo "[2/4] Public ingress and TLS remain managed by Verlox Edge."
 
 echo "[3/4] Starting application stack (atomic tagged deploy)..."
 if [[ "${CARINA_SKIP_ATOMIC_DEPLOY:-0}" == "1" ]]; then
@@ -130,8 +117,7 @@ fi
 
 echo ""
 echo "Production stack is up."
-echo "  Health:  curl -fsS http://127.0.0.1/health  (via nginx on the host)"
+echo "  Health:  curl -fsS https://core.carinaai.uk/health  (via Verlox Edge)"
 echo "  Status:  docker compose -f ${COMPOSE_FILE} ps"
 echo "  Logs:    docker compose -f ${COMPOSE_FILE} logs -f carina-web"
-echo "  Certs:   bash docker/scripts/init-certs.sh  (re-issue if needed)"
-echo "  Reload:  docker compose -f ${COMPOSE_FILE} exec nginx nginx -s reload"
+echo "  Ingress: managed separately by the verlox-edge Compose project"

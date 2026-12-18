@@ -4,7 +4,10 @@
 
 **Ops auth, user management, Scout accounts admin:** [`docs/OPS-USER-MANAGEMENT.md`](../../../../docs/OPS-USER-MANAGEMENT.md)
 
-All runtime services run in Docker Compose. Nginx and certbot run inside Docker; nothing else should bind ports 80 or 443 on the host.
+Application and data services run in Docker Compose. Shared public ingress
+and certificate renewal are owned by the separate Verlox Edge deployment.
+This application Compose project must not bind, recreate, or reload ports
+80 or 443.
 
 ## Stack
 
@@ -15,9 +18,9 @@ All runtime services run in Docker Compose. Nginx and certbot run inside Docker;
 | Ops panel | carina-ops | ops.carinaai.uk |
 | Cloud UI | carina-cloud | app.carinaai.uk |
 | Scout console | labyrinth-scout | console.labyrinthscout.com |
-| Reverse proxy | nginx | all domains (80, 443) |
 
-Scout connects to Carina nginx via the external `proxy` Docker network:
+The shared Verlox Edge reaches app containers through the external `proxy`
+Docker network:
 
 ```bash
 docker network create proxy   # once per server
@@ -69,11 +72,11 @@ docker compose -f docker-compose.prod.yml ps
 
 ## carinaai.uk marketing site (`public_website/`)
 
-**Public URL:** `https://carinaai.uk/` is served by the **Docker `nginx` service**, not host aaPanel nginx on port 443.
+**Public URL:** `https://carinaai.uk/` is served by `verlox-edge-nginx`.
 
 | Path on VPS | Role |
 |-------------|------|
-| `core.carinaai.uk/public_website/` | Bind-mounted into nginx as `/var/www/public_website` (live marketing site) |
+| `/home/malike/apps/verlox-edge/www/marketing/` | Bind-mounted into `verlox-edge-nginx` as `/var/www/public_website` |
 | `shared/marketing-sites/carinaai.uk/` | Git source; deploy with `bash scripts/deploy-marketing.sh carina` |
 
 ### Stale bind mount (403 Forbidden)
@@ -84,20 +87,19 @@ Docker bind mounts follow the **host directory inode**. If `public_website/` is 
 - `index.html` exists on the host under `public_website/`
 - `docker exec … ls /var/www/public_website/` shows **empty**
 
-**After any marketing rsync or change under `public_website/`, run:**
+**After replacing the deployed marketing directory, validate and reload the shared edge:**
 
 ```bash
-cd /home/YOU/apps/core.carinaai.uk
-bash docker/scripts/reload-marketing-nginx.sh
+docker exec verlox-edge-nginx nginx -t && docker exec verlox-edge-nginx nginx -s reload
 ```
 
-`scripts/deploy-marketing.sh` and `scripts/deploy-carina.sh` call this automatically. If you rsync manually, run the script yourself.
+`scripts/deploy-marketing.sh` validates and reloads Verlox Edge after syncing. If you rsync manually, run the commands above.
 
 ### Do not
 
 - Do not deploy marketing only to `/www/wwwroot/carinaai.uk` and expect `carinaai.uk` to update (legacy path; Docker uses `public_website/`).
-- Do not `rm -rf public_website` then `mkdir` without recreating nginx.
-- Prefer rsync into the existing `public_website/` directory.
+- Do not edit or recreate the marketing directory without verifying the active Verlox Edge mount.
+- Prefer rsync into the existing `/home/malike/apps/verlox-edge/www/marketing/` directory.
 
 See `public_website/README-DEPLOY.md` for a short copy agents can read in-tree.
 
